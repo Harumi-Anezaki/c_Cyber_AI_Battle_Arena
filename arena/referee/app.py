@@ -4,6 +4,7 @@ import asyncio
 import random
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import get_args
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
@@ -14,6 +15,7 @@ from arena.referee.links import LinkError, Links
 from arena.referee.match import Match, MatchConfig
 from arena.shared.auth import key_checker, load_key
 from arena.shared.limits import ABSOLUTE_MAX_ROUNDS, ATTACKS_PER_ROUND_MAX, BENIGN_PER_ROUND, DEFAULT_ROUNDS, LLM_TIMEOUT_SEC
+from arena.shared.messages import Engine
 
 REPORTS_DIR = Path(__file__).resolve().parents[2] / "reports"
 
@@ -23,6 +25,7 @@ class StartRequest(BaseModel):
     rounds: int = Field(default=DEFAULT_ROUNDS, ge=1, le=ABSOLUTE_MAX_ROUNDS)
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
     use_llm: bool = True
+    engine: Engine = "local"
     duration: float = Field(default=4.0, ge=0.2, le=10.0)
     pause: float = Field(default=0.0, ge=0.0, le=5.0)
 
@@ -56,12 +59,12 @@ def create_app(links: Links, ui_key: str, reports_dir: Path = REPORTS_DIR) -> Fa
     @app.get("/api/status", dependencies=guard)
     async def status():
         try:
-            llm = await links.llm_status()
+            engines = await links.engines()
         except LinkError as exc:
-            llm = {"ready": False, "detail": str(exc)}
+            engines = {name: {"ready": False, "detail": str(exc)} for name in get_args(Engine)}
         limits = {"default_rounds": DEFAULT_ROUNDS, "max_rounds": ABSOLUTE_MAX_ROUNDS,
                   "attacks_per_round": ATTACKS_PER_ROUND_MAX, "benign_per_round": BENIGN_PER_ROUND, "llm_timeout": LLM_TIMEOUT_SEC}
-        return {"running": busy(), "llm": llm, "limits": limits}
+        return {"running": busy(), "engines": engines, "limits": limits}
 
     @app.post("/api/match", dependencies=guard)
     async def start(ask: StartRequest):

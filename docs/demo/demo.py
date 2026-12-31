@@ -1,6 +1,6 @@
 """README のデモ GIF を録画する時の操作手順（AI エージェントの録画スキルが読む）
 
-LLM は使わず、代替ロジックで戦わせる。接続先を ollama にし、画面の LLM の状態は見本の応答にする。
+LLM は使わず、代替ロジックで戦わせる。接続先を ollama にし、画面に出る、考える AI の状態は見本の応答にする。
 録画すると reports/（Git の対象外）に試合結果が 1 件増える。
 """
 import json
@@ -22,7 +22,8 @@ ALT = {
 
 
 def before_load(demo):
-    status = {"running": False, "llm": {"ready": False, "detail": "", "label": "", "model": "", "provider": "ollama"},
+    not_ready = {"ready": False, "detail": "", "label": "LM Studio", "model": "", "provider": "lmstudio"}
+    status = {"running": False, "engines": {"local": not_ready, "claude": not_ready},
               "limits": {"default_rounds": 10, "max_rounds": 30, "attacks_per_round": 60, "benign_per_round": 40,
                          "llm_timeout": 120}}
     demo.page.route("**/api/status", lambda route: route.fulfill(json=status))
@@ -38,7 +39,7 @@ def before_load(demo):
 def prepare(demo):
     # GIF の容量を抑えるため画面の揺れを止め、防衛側がルールを作った後の第2ラウンドから録画する
     demo.page.emulate_media(reduced_motion="reduce")
-    demo.page.uncheck(".switch input")
+    demo.page.check(".engine input[value=off]")
     demo.page.fill(".start-row input[type=number] >> nth=0", "2")
     demo.page.fill(".start-row input[type=number] >> nth=1", "42")
     demo.page.click("button.go")

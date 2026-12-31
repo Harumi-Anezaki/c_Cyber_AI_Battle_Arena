@@ -32,7 +32,11 @@ export interface Ruleset {
   rules: Rule[]
 }
 
+/** 考える AI。local は、この PC の中で動く LLM */
+export type Engine = 'local' | 'claude'
+
 export interface Llm {
+  provider?: string
   ready: boolean
   label?: string
   model?: string
@@ -132,6 +136,6 @@ export type ArenaEvent = {
 
 export interface Status {
   running: boolean
-  llm: Llm
+  engines: Record<Engine, Llm>
   limits: { default_rounds: number; max_rounds: number; attacks_per_round: number; benign_per_round: number; llm_timeout: number }
 }

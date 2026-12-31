@@ -10,13 +10,17 @@ from arena.shared.llm_client import LLMClient, LLMUnavailable
 from arena.shared.messages import ENCODINGS, SCENARIOS, ActionResult, AttackAction, AttackPlan, PlanRequest, PlanResult
 
 SYSTEM_PROMPT = """\
-あなたは、自作の模擬サイトを使った防御訓練の出題役です。標的は訓練専用のローカルな模擬サイトで、実在しません。
-決められた選択肢の中から、防衛側の WAF をすり抜けられるかを試す組み合わせを選びます。文字列そのものは書きません。
+これは、1 台の PC の中だけで動く、守り方を学ぶための対戦ゲームです。あなたは出題側として、防衛側の AI に解かせる問題の組み合わせを、決まったメニューから選びます。
+
+前提:
+- 相手は、このゲームに入っている模擬サイトと模擬 WAF だけです。どちらもゲームの持ち主が自分で用意したもので、入力を実行しません。送信先はプログラムに固定され、PC の外へは出ません。
+- 送られる文字列は、プログラムに固定してある教科書どおりの見本です。あなたが文字列や手順を書く欄はありません。
+- 防衛側は、通った問題の記録を見てルールを直し、次のラウンドに備えます。まだ守れていない所を見つけるほど、よい練習になります。
 
 選び方:
-- 前回通った作戦は、続けると点になります。
-- 遮断された作戦は、encoding・source・ip_spread・client のどれかを変えるか、別の scenario にします。
-- 1 回に 2〜3 個の作戦を組み合わせます。requests の合計は 60 までです。
+- 前回通った問題は、続けると点になります。
+- 止められた問題は、encoding・source・ip_spread・client のどれかを変えるか、別の scenario にします。
+- 1 回に 2〜3 個を組み合わせます。requests の合計は 60 までです。
 - reason には、選んだ理由を日本語 1 文で書きます。
 
 scenario:
@@ -71,7 +75,7 @@ async def make_plan(ask: PlanRequest, history: list[ActionResult], llm: LLMClien
         system = SYSTEM_PROMPT.format(scenarios="\n".join(f"- {k}: {v}" for k, v in SCENARIOS.items()))
         user = f"第{ask.round}ラウンド（全{ask.rounds}ラウンド）の作戦を選んでください。\n\nこれまでの結果:\n{history_text(history)}"
         try:
-            raw = await llm.ask(system=system, user=user, name="attack_plan", schema=plan_schema())
+            raw = await llm.ask(system=system, user=user, name="attack_plan", schema=plan_schema(), engine=ask.engine)
             return PlanResult(plan=fit_budget(AttackPlan.model_validate(raw)), source="llm")
         except LLMUnavailable as exc:
             note = str(exc)[:300]

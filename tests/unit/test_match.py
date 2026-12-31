@@ -24,10 +24,10 @@ def by_first_rule(record, ruleset):
     return None
 
 
-def play(tmp_path, links, rounds=3, stop_at=None, pause=0.0):
+def play(tmp_path, links, rounds=3, stop_at=None, pause=0.0, **config):
     async def main():
         events = EventLog()
-        match = Match(MatchConfig(rounds=rounds, seed=1, duration=0.2, pause=pause), links, events, tmp_path)
+        match = Match(MatchConfig(rounds=rounds, seed=1, duration=0.2, pause=pause, **config), links, events, tmp_path)
         task = asyncio.create_task(match.run())
         while stop_at and not any(e["type"] == stop_at for e in events.after(0)):
             await asyncio.sleep(0)
@@ -98,6 +98,19 @@ def test_the_pause_has_a_limit(model):
     for pause in (-0.1, 5.1):
         with pytest.raises(ValidationError):
             model(pause=pause)
+
+
+@pytest.mark.parametrize(("config", "engine", "use_llm", "label"), [
+    ({}, "local", False, "LM Studio"),  # 何も選ばなければ、PC の外へは何も送らない。見本の LM Studio は止まっている
+    ({"engine": "claude"}, "claude", True, "Claude Code"),
+    ({"engine": "claude", "use_llm": False}, "claude", False, ""),
+])
+def test_both_agents_are_told_which_engine_to_ask(tmp_path, config, engine, use_llm, label):
+    links = FakeLinks(lambda *_: None)
+    _, result, events = play(tmp_path, links, rounds=2, **config)
+    asks = links.planned + links.asked
+    assert len(asks) == 3 and {(ask.engine, ask.use_llm) for ask in asks} == {(engine, use_llm)}
+    assert result["llm"]["label"] == events[0]["data"]["llm"]["label"] == label
 
 
 def test_missing_waf_records_end_the_match_with_an_error(tmp_path, monkeypatch):

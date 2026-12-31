@@ -12,11 +12,12 @@
 
 ## 主要功能
 
-- **攻击方**：由本地 LLM 从 8 种预设的诊断场景中选择下一步行动
+- **攻击方**：由 LLM 从 8 种预设的诊断场景中选择下一步行动
 - **防守方**：分析通信日志，并为简易 WAF（保护 Web 应用的防火墙）编写规则
 - **正常通信**：与攻击同时发送 40 个正常请求，其中也包含看起来像攻击的输入
 - **评分**：由攻击检测率和正常通信的误报率决定。偷懒地拦截全部通信，会当场被大幅扣分
 - **观战画面**：在 3D 战场上，攻击弹与防御板相互碰撞。得分、形势以及双方的思路都会实时变化
+- **负责思考的 AI**：使用在您电脑中运行的 LM Studio 或 Ollama。每场比赛也可以选择已登录的 Claude Code
 - **报告**：将结果输出为 JSON 和 Markdown
 
 即使没有运行 LLM，也可以按固定步骤（替代逻辑）完成整场比赛。
@@ -27,7 +28,7 @@
 - **只使用无害的检查字符串**：发送的是教科书式的固定字符串。LLM 只能选择种类，不能编写字符串。模拟网站不会执行输入内容
 - **角色分离**：防守方无法接触目标、WAF 和评分，只能提出规则方案，由裁判检查后再应用
 - **上限**：回合数默认为 10，最多为 30
-- **不使用外部 API**：只使用在同一台电脑上运行的 LM Studio 或 Ollama
+- **向电脑外部发送的情况**：默认情况下，一切都在您的电脑中完成。只有选择“Claude Code”的比赛，才会把用于制定方案和分析的文字发送给 Anthropic。不会给 Claude Code 任何操作电脑的工具
 
 ## 运行环境
 
@@ -40,8 +41,9 @@
 
 - [LM Studio](https://lmstudio.ai/)（默认）和模型 `google/gemma-4-e4b`
 - [Ollama](https://ollama.com/) 和模型 `gemma4:e4b`
+- [Claude Code](https://code.claude.com/docs/en/setup)（仅限无 Docker 版），需要事先登录
 
-运行该模型大约需要 8 GB 的空闲内存。
+在 LM Studio 或 Ollama 中运行该模型，大约需要 8 GB 的空闲内存。
 
 ## 安装与启动
 
@@ -52,6 +54,8 @@
 ```bash
 lms server start
 ```
+
+要使用 Claude Code 时，请先在 Claude Code 中执行 `/login` 完成登录。竞技场会自动找到 `claude` 命令，或 VS Code 等编辑器扩展中自带的 Claude Code。
 
 ### Docker 版
 
@@ -90,13 +94,14 @@ npm --prefix ui run build
 
 ```bash
 python scripts/arena.py run --native --rounds 5 --seed 42
+python scripts/arena.py run --native --rounds 3 --llm claude   # 使用 Claude Code 对战
 ```
 
 这里的 `python` 指上面创建的 `.venv` 中的 Python。
 
 ## 画面说明
 
-按下“試合開始”（开始比赛）后，比赛就会开始。结束后会切换到结果画面，也可以从那里开始下一场比赛。
+在“考えるAI”（负责思考的 AI）中选择 LM Studio（或 Ollama）、Claude Code 或“使わない”（不使用，仅用替代逻辑）。按下“試合開始”（开始比赛）后，比赛就会开始。结束后会切换到结果画面，也可以从那里开始下一场比赛。
 
 | 位置 | 内容 |
 |---|---|
@@ -144,11 +149,12 @@ python scripts/arena.py run --native --rounds 5 --seed 42
 | 选项 | 可用命令 | 默认值 | 说明 |
 |---|---|---|---|
 | `--provider` | `up`、`run` | `lmstudio` | `lmstudio` 或 `ollama` |
-| `--model` | `up`、`run` | 所选服务的默认模型 | 模型名称 |
+| `--model` | `up`、`run` | 所选服务的默认模型 | LM Studio 或 Ollama 中的模型名称 |
+| `--claude-model` | `up`、`run` | `sonnet` | Claude Code 的模型（`haiku`、`sonnet`、`opus` 等） |
 | `--open` | `up` | 无 | 同时打开浏览器 |
 | `--rounds` | `run` | 10 | 回合数（1–30） |
 | `--seed` | `run` | 每次不同 | 随机种子 |
-| `--llm` | `run` | `auto` | 设为 `off` 时只使用替代逻辑 |
+| `--llm` | `run` | `auto` | `auto` 使用 LM Studio 或 Ollama，`claude` 使用 Claude Code，`off` 只使用替代逻辑 |
 | `--duration` | `run` | 4 | 每回合发送通信的秒数 |
 
 Docker 版在 `.env` 中指定。
@@ -185,5 +191,6 @@ docker compose exec defender python -m arena.shared.netcheck
 - **无 Docker 版的隔离**：由于以同一台电脑的同一用户身份运行，隔离强度不如容器。应用会检查代码在比赛前后是否有变化，并写入报告
 - **Linux 上的 Docker 版**：请使用 Docker Engine 26 及以上版本。旧版本存在域名解析从内部网络泄漏到外部的问题（CVE-2024-29018）。另外，容器无法访问只在 127.0.0.1 上监听的 LLM，因此需要使用 LLM 时，无 Docker 版更简单
 - **LLM 的速度**：每回合思考 2 次，每次可能需要几十秒。超过 120 秒时，该次会切换为替代逻辑。比赛满 30 分钟会被终止，因此速度较慢时请减少回合数。可用内存不足时，在 LM Studio 中把模型的上下文长度降到 8192 左右，可以减少内存占用
+- **选择 Claude Code 的比赛**：给双方的指示和比赛记录（例如发往模拟网站的通信日志）会发送给 Anthropic，并占用您的 Claude 套餐的使用额度（如果使用按量计费的 API 账户登录，则会产生费用）。每场比赛最多提问“回合数 × 2 − 1”次。想减少用量时，请减少回合数，或使用 `--claude-model haiku`。额度不足，或 Claude 拒绝回答时，只有该次会切换为替代逻辑
 - **3D 显示**：需要支持 WebGL 2 的浏览器。不支持时，只有中央的战场不会显示
 - 画面和报告仅提供日语

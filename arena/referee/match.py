@@ -19,7 +19,7 @@ from arena.referee.links import LinkError, Links
 from arena.referee.rule_review import Review, Reviewer
 from arena.referee.scoring import RoundScore, summarize
 from arena.shared.limits import DEFAULT_ROUNDS, MATCH_TIMEOUT_SEC, clamp_rounds
-from arena.shared.messages import AnalyzeRequest, PlanRequest
+from arena.shared.messages import AnalyzeRequest, Engine, PlanRequest
 from arena.shared.rules import Rule, RuleSet, describe
 from arena.shared.traffic import LogEntry, TrafficRecord
 
@@ -31,6 +31,7 @@ class MatchConfig(BaseModel):
     rounds: int = DEFAULT_ROUNDS
     seed: int = Field(default=0, ge=0, le=2**31 - 1)
     use_llm: bool = True
+    engine: Engine = "local"
     duration: float = Field(default=4.0, ge=0.2, le=10.0)  # 1 ラウンドの通信を流す秒数
     pause: float = Field(default=0.0, ge=0.0, le=5.0)  # 作戦・判定・ルールを、見ている人が読むための間（秒）。採点には関わらない
 
@@ -85,7 +86,7 @@ class Match:
     async def _play(self) -> None:
         await self.links.start_match()
         off = {"ready": False, "label": "", "model": "", "detail": "LLM を使わない設定です"}
-        self.llm = await self.links.llm_status() if self.config.use_llm else off
+        self.llm = (await self.links.engines())[self.config.engine] if self.config.use_llm else off
         self.events.emit("match_started", match_id=self.id, rounds=self.config.rounds, seed=self.config.seed, llm=self.llm)
         for round_no in range(1, self.config.rounds + 1):
             await self._round(round_no)
@@ -93,7 +94,7 @@ class Match:
     async def _round(self, n: int) -> None:
         use_llm = bool(self.llm["ready"])
         self.events.emit("phase", round=n, name="planning")
-        ask = PlanRequest(round=n, rounds=self.config.rounds, seed=self.config.seed, use_llm=use_llm)
+        ask = PlanRequest(round=n, rounds=self.config.rounds, seed=self.config.seed, use_llm=use_llm, engine=self.config.engine)
         planned = await self.links.plan(ask)
         actions = [{**a.model_dump(), "title": a.title} for a in planned.plan.actions]
         plan = {"round": n, "source": planned.source, "note": planned.note, "reason": planned.plan.reason, "actions": actions}
@@ -117,7 +118,7 @@ class Match:
         proposal = await self.links.analyze(AnalyzeRequest(
             round=n, rounds=self.config.rounds, log=log, ruleset=self.ruleset, revoked=revoked, complaints=complaints,
             detection_rate=score.detection, false_positive_rate=score.false_positive,
-            overblocked=score.overblocked, use_llm=use_llm,
+            overblocked=score.overblocked, use_llm=use_llm, engine=self.config.engine,
         ))
         review = self._reviewer.apply(self.ruleset, proposal, n, self._version + 1)
         if review.changed:

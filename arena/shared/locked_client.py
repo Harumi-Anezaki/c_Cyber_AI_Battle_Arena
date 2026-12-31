@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from arena.shared.errors import ForbiddenTargetError
-from arena.shared.topology import OUTBOUND, Endpoint, Mode, current_mode, endpoint
+from arena.shared.topology import Endpoint, Mode, current_mode, endpoint, outbound
 
 
 def assert_destination(url: str, allowed: Endpoint) -> None:
@@ -58,9 +58,10 @@ class LockedClient:
         mode: Mode | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
-        if destination not in OUTBOUND.get(role, ()):
+        mode = mode or current_mode()
+        if destination not in outbound(role, mode):
             raise ForbiddenTargetError(f"{role} から {destination} への接続は許可していません")
-        self._endpoint = endpoint(destination, mode or current_mode())
+        self._endpoint = endpoint(destination, mode)
         self._client = httpx.AsyncClient(
             transport=LockedTransport(self._endpoint, transport),
             headers=headers,

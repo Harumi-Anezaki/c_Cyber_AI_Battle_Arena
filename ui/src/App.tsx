@@ -37,7 +37,7 @@ function stageView(state: ArenaState): StageView {
 
 export function App() {
   const { state, status, connected, error, pending, start, stop, subscribe } = useArena()
-  const [options, setOptions] = useState<Options>({ rounds: '', seed: '', useLlm: true })
+  const [options, setOptions] = useState<Options>({ rounds: '', seed: '', engine: 'local' })
   const [records, setRecords] = useState(false)
   const cue = useCue(state.cue)
   const view = useMemo(() => stageView(state), [state])

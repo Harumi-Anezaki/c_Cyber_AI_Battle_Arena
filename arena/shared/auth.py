@@ -18,6 +18,9 @@ KEY_NAMES = (
     "UI_API_TOKEN",         # 画面 → 審判
 )
 
+# llm_gateway → Claude Code の窓口。窓口は Docker なし版にしか無いので、.env で配る KEY_NAMES とは分ける
+CLAUDE_KEY = "CLAUDE_BRIDGE_TOKEN"
+
 # プロセスごとに渡す鍵
 KEYS_BY_ROLE = {
     "target": ("TARGET_TOKEN",),

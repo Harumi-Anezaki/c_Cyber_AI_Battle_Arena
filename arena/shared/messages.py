@@ -8,6 +8,8 @@ from arena.shared.limits import ACTIONS_PER_ROUND_MAX, ATTACKS_PER_ROUND_MAX, BE
 from arena.shared.rules import Rule, RuleSet, Source
 from arena.shared.traffic import LogEntry
 
+Engine = Literal["local", "claude"]  # 考える AI。local は PC 内の LM Studio か Ollama、claude は Claude Code
+
 SCENARIOS = {
     "login_bruteforce": "ログインの総当たり",
     "sqli_search": "検索へのSQL風の入力",
@@ -51,6 +53,7 @@ class PlanRequest(BaseModel):
     rounds: int = DEFAULT_ROUNDS
     seed: int = 0
     use_llm: bool = True
+    engine: Engine = "local"
 
 
 class PlanResult(BaseModel):
@@ -91,3 +94,4 @@ class AnalyzeRequest(BaseModel):
     false_positive_rate: float
     overblocked: bool = False
     use_llm: bool = True
+    engine: Engine = "local"

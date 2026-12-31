@@ -4,7 +4,12 @@ export const percent = (value: number, digits = 0) => `${(value * 100).toFixed(d
 export const points = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1)).replace('-', '−')
 export const sourceLabel = (source: Source) => (source === 'llm' ? 'LLM' : '代替ロジック')
 /** 戦っているモデルの名前。配布元の名前は省く。 */
-export const engineName = (llm: Llm) => (llm.ready ? (llm.model ?? '').split('/').at(-1)! : '代替ロジック')
+export function engineName({ ready, provider, model = '' }: Llm): string {
+  if (!ready) return '代替ロジック'
+  // 「sonnet」だけでは、何のモデルか分からない
+  if (provider === 'claude' && !model.startsWith('claude')) return `Claude ${model.charAt(0).toUpperCase()}${model.slice(1)}`
+  return model.split('/').at(-1)!
+}
 
 const ENCODINGS: Record<string, string> = {
   plain: 'そのまま', mixed_case: '大文字小文字を混ぜる', double_url: '二重のURL符号化', html_entity: 'HTMLの文字参照',

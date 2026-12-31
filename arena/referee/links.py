@@ -37,7 +37,8 @@ class Links:
             raise LinkError(f"{who}が {response.status_code} を返しました: {response.text[:200]}")
         return response.json()
 
-    async def llm_status(self) -> dict:
+    async def engines(self) -> dict[str, dict]:
+        """考える AI（local と claude）ごとの、使えるかどうかと名前。"""
         return await self._call("LLM の中継", self._gateway, "GET", "/status")
 
     async def start_match(self) -> None:

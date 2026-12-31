@@ -36,6 +36,7 @@ PORTS = MappingProxyType({
     "attacker": 8705,
     "defender": 8706,
     "llm_gateway": 8707,
+    "claude_bridge": 8708,  # Docker なし版だけ
 })
 
 LLM_PORTS = MappingProxyType({"lmstudio": 1234, "ollama": 11434})
@@ -62,8 +63,17 @@ OUTBOUND = MappingProxyType({
     "referee": ("waf", "waf_admin", "attacker", "defender", "llm_gateway"),
     "llm_gateway": ("lmstudio", "ollama"),
     "ui_proxy": ("referee",),
+    "claude_bridge": (),  # 外と通信するのは、ここから起動した Claude Code だけ
     "launcher": tuple(PORTS),  # 起動の確認と、画面なしの試合
 })
+
+
+# Docker なし版だけで許す接続。コンテナの中からは、PC の Claude Code に届かせない
+NATIVE_OUTBOUND = MappingProxyType({"llm_gateway": ("claude_bridge",)})
+
+
+def outbound(role: str, mode: Mode) -> tuple[str, ...]:
+    return OUTBOUND.get(role, ()) + (NATIVE_OUTBOUND.get(role, ()) if mode is Mode.NATIVE else ())
 
 
 def current_mode() -> Mode:
@@ -80,4 +90,4 @@ def endpoint(name: str, mode: Mode) -> Endpoint:
 
 
 def allowed_endpoints(role: str, mode: Mode) -> frozenset[Endpoint]:
-    return frozenset(endpoint(name, mode) for name in OUTBOUND[role])
+    return frozenset(endpoint(name, mode) for name in outbound(role, mode))

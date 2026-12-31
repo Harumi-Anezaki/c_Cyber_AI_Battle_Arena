@@ -13,11 +13,12 @@ Docker 版と Docker なし版は同じコードで動く。Docker なし版は�
 | `attacker` | 攻撃役。作戦を選び、固定カタログの文字列を送る | 8705 | waf（通信）、llm_gateway |
 | `defender` | 防衛役。ログを読み、ルール案を返す | 8706 | llm_gateway |
 | `referee` | 審判。進行、正常な通信、採点、ルールの検査と適用、レポート | 8704 | waf（通信・管理）、attacker、defender、llm_gateway |
-| `llm_gateway` | PC 内の LLM への中継 | 8707 | LM Studio（1234）、Ollama（11434） |
+| `llm_gateway` | 考える AI への中継 | 8707 | LM Studio（1234）、Ollama（11434）、claude_bridge |
+| `claude_bridge` | Claude Code の窓口。Docker なし版で、この PC に Claude Code がある時だけ動く | 8708 | なし（Anthropic と通信するのは、ここから起動した Claude Code だけ） |
 | `ui_proxy` | 画面の配信と、審判への中継 | **8700** | referee |
 
 - 表に無い相手への接続は、どのプロセスからも例外になる
-- 受付には、相手ごとに別の鍵が要る（7 個。`shared/auth.py`）。鍵が違えば 403。`llm_gateway` は鍵を使わない
+- 受付には、相手ごとに別の鍵が要る（7 個。`claude_bridge` がある時は 8 個。`shared/auth.py`）。鍵が違えば 403。`llm_gateway` は鍵を使わず、ブラウザのページからの要求を Host と Origin で見分けて断る
 - PC に公開するのは、Docker 版では 8700 だけ。Docker なし版でも、すべて 127.0.0.1 だけで待ち受ける
 
 ## 2. 試合の流れ
@@ -75,11 +76,27 @@ IP は、通信に付ける模擬の値（文書用に予約された範囲）�
 
 試合の得点は、ラウンドの平均。検知率と誤検知率は、全ラウンドの件数を合わせて計算する。
 
-## 7. LLM
+## 7. 考える AI（LLM）
 
-- 接続先は LM Studio（既定）か Ollama。モデルの既定は、LM Studio が `google/gemma-4-e4b`、Ollama が `gemma4:e4b`
+試合ごとに、次の 3 つから選ぶ。どれを選んでも、できることと採点は変わらない。
+
+| 選択肢 | 内容 |
+|---|---|
+| LM Studio（既定）か Ollama | この PC の中で動く LLM。モデルの既定は、LM Studio が `google/gemma-4-e4b`、Ollama が `gemma4:e4b` |
+| Claude Code | この PC にある Claude Code の CLI（`claude -p`）を、裏で呼ぶ。モデルの既定は `sonnet`。Docker 版では使えない |
+| 使わない | 決まった手順（代替ロジック）だけで動かす |
+
 - 攻撃役は作戦の選択に、防衛役はルール案の作成に使う。回答の形は JSON スキーマで縛り、範囲外の値は捨てる
-- サーバーが動いていない、モデルが無い、回答の形が違う、120 秒以内に終わらない、のどれかになったら、その回は決まった手順（代替ロジック）で進め、理由を画面に出す
+- 使えない、回答の形が違う、回答を断られた、120 秒以内に終わらない、のどれかになったら、その回は代替ロジックで進め、理由を画面に出す。ほかの AI には切り替えない
+
+Claude Code を選んだ時の決まりは、次のとおり。
+
+- 1 つの質問ごとに CLI を 1 回起動する。回数は、1 試合で多くて「ラウンド数 × 2 − 1」回。試合を止めた時に残っていた質問は、次の質問の前に止める
+- アリーナが渡すのは、役ごとの指示文と試合の記録（作戦の結果、WAF のログ、いまのルール）だけ。この文章は、CLI から Anthropic に送られる
+- CLI には、道具（コマンドの実行、ファイルの読み書き、Web への接続）を持たせない。利用者の設定、`CLAUDE.md`、フック、MCP サーバーは読み込ませず、会話の記録も残させない
+- 使うのは、利用者が Claude Code で済ませたログイン。アリーナは、ログインの情報を読まない。環境変数の `ANTHROPIC_API_KEY` は、CLI に渡さない
+- 画面に状態を出すため、選んでいない時も、ログイン済みかどうかだけを CLI で確かめる
+- CLI は、PATH、`~/.local/bin`、エディタの拡張機能の中、の順に探す
 
 ## 8. 画面
 
@@ -87,7 +104,7 @@ IP は、通信に付ける模擬の値（文書用に予約された範囲）�
 
 | 場面 | 内容 |
 |---|---|
-| タイトル | ラウンド数、乱数シード、LLM を使うか、開始、LLM の状態 |
+| タイトル | ラウンド数、乱数シード、考える AI、開始、選んだ AI の状態。Claude Code を選ぶと、Anthropic に送る質問の最大の回数も出す |
 | 試合 | 次の 2 つの表のとおり |
 | 結果発表 | 勝者、両方の平均点、検知率、誤検知率、形勢の推移、レポートのリンク、次の試合の開始。途中で終わった試合は、「勝利」ではなく「リード」とする |
 
@@ -126,10 +143,10 @@ IP は、通信に付ける模擬の値（文書用に予約された範囲）�
 | コマンド | 内容 |
 |---|---|
 | `python scripts/arena.py up --native` | 画面つきで起動する。`--open` でブラウザも開く |
-| `python scripts/arena.py run --native` | 画面なしで 1 試合を行う。`--rounds`、`--seed`、`--llm off`、`--duration` を指定できる |
+| `python scripts/arena.py run --native` | 画面なしで 1 試合を行う。`--rounds`、`--seed`、`--duration` と、考える AI の `--llm`（`auto` = LM Studio か Ollama、`claude`、`off`）を指定できる |
 | `python scripts/arena.py init` | Docker 版の `.env` を作る。`--force` で鍵を作り直す |
 
-`up` と `run` では、`--provider`（`lmstudio` か `ollama`）と `--model` で LLM を選べる。
+`up` と `run` では、`--provider`（`lmstudio` か `ollama`）と `--model` で PC 内の LLM を、`--claude-model`（`haiku`、`sonnet`、`opus` など）で Claude Code のモデルを選べる。
 
 ## 11. 設定項目
 
@@ -153,7 +170,7 @@ Docker 版は `.env` で設定する。Docker なし版は、上のコマンド�
 | 1 ラウンドの攻撃 | 60 件 |
 | 同時に送る通信 | 送り手ごとに 8 件 |
 | 通信の本文 | 8 KB |
-| LLM の 1 回の回答 | 1,600 トークン、120 秒 |
+| LLM の 1 回の回答 | 120 秒。LM Studio と Ollama は 1,600 トークンまで |
 
 ## 13. 審判の API
 
@@ -161,8 +178,8 @@ Docker 版は `.env` で設定する。Docker なし版は、上のコマンド�
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /api/status` | 試合中か、LLM の状態、上限値 |
-| `POST /api/match` | 試合を始める（`rounds`、`seed`、`use_llm`、`duration` = 通信を流す秒数、`pause` = 見る人のための間の秒数）。進行中なら 409、上限を超えたら 422 |
+| `GET /api/status` | 試合中か、考える AI ごとの状態（`engines` の `local` と `claude`）、上限値 |
+| `POST /api/match` | 試合を始める（`rounds`、`seed`、`use_llm`、`engine` = `local` か `claude`、`duration` = 通信を流す秒数、`pause` = 見る人のための間の秒数）。進行中なら 409、上限を超えたら 422 |
 | `POST /api/match/stop` | 試合を止める |
 | `GET /api/events` | いまの試合の出来事を、最初から配信する（Server-Sent Events） |
 | `GET /api/report.json`、`GET /api/report.md` | 最後の試合のレポート |

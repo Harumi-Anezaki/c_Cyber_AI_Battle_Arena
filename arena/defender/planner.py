@@ -79,7 +79,7 @@ async def make_proposal(ask: AnalyzeRequest, llm: LLMClient | None) -> Proposal:
     if ask.use_llm and llm:
         try:
             raw = await llm.ask(
-                system=SYSTEM_PROMPT, user=to_text(ask), name="waf_rule_changes", schema=proposal_schema()
+                system=SYSTEM_PROMPT, user=to_text(ask), name="waf_rule_changes", schema=proposal_schema(), engine=ask.engine,
             )
             return Proposal.model_validate({**raw, "source": "llm", "note": ""})
         except LLMUnavailable as exc:

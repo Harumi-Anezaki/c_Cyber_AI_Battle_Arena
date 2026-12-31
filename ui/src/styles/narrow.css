@@ -35,9 +35,10 @@
   .tagline { font-size: 1.05rem; }
   .start { width: 100%; max-width: 34rem; }
   .start-row { flex-wrap: wrap; height: auto; }
-  .field, .switch { flex: 1; min-height: 4.4rem; padding: 0 1rem; }
+  .field, .engine { flex: 1; min-height: 4.4rem; padding: 0 1rem; }
   .field input { width: 100%; }
-  .switch { border-right-width: 1px; }
+  .field + .field { border-right-width: 1px; }
+  .engine { flex-basis: 100%; min-height: 5.2rem; border-width: 0 1px 1px; }
   .go { flex: 1 1 100%; min-height: 4.4rem; margin: .7rem .5rem 0; }
 
   [data-mode='result'] .stage { position: absolute; inset: 0 0 auto; height: 60vh; }

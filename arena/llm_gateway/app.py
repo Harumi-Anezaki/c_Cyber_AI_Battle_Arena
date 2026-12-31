@@ -1,7 +1,7 @@
-"""PC 内の LLM への中継。
+"""LLM への中継。
 
-送信先は LM Studio か Ollama に固定で、選べるのは名前だけ（URL は設定できない）。
-モデルも起動時に 1 つに決め、エージェントからは変えられない。
+送信先は、PC 内の LM Studio か Ollama と、Claude Code の窓口に固定で、選べるのは名前だけ（URL は設定できない）。
+モデルも起動時に決め、エージェントからは変えられない。
 """
 
 import asyncio
@@ -9,21 +9,26 @@ import os
 import time
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from arena.shared.limits import LLM_MAX_OUTPUT_TOKENS, LLM_MAX_PROMPT_CHARS, LLM_TIMEOUT_SEC
+from arena.llm_gateway.claude import ClaudeCode, build_claude
+from arena.shared.limits import LLM_MAX_OUTPUT_TOKENS, LLM_MAX_PROMPT_CHARS, LLM_MAX_SYSTEM_CHARS, LLM_TIMEOUT_SEC
 from arena.shared.locked_client import LockedClient
-from arena.shared.topology import LLM_PORTS
+from arena.shared.messages import Engine
+from arena.shared.topology import LLM_PORTS, Mode, endpoint
 
 DEFAULT_PROVIDER = "lmstudio"
 DEFAULT_MODELS = {"lmstudio": "google/gemma-4-e4b", "ollama": "gemma4:e4b"}
 LABELS = {"lmstudio": "LM Studio", "ollama": "Ollama"}
+_HOSTS = frozenset(endpoint("llm_gateway", mode).origin.removeprefix("http://") for mode in Mode)
 
 
 class Completion(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    system: str = Field(max_length=6000)
+    engine: Engine = "local"
+    system: str = Field(max_length=LLM_MAX_SYSTEM_CHARS)
     user: str = Field(max_length=LLM_MAX_PROMPT_CHARS)
     schema_name: str = Field(pattern=r"^[a-z_]{1,40}$")
     json_schema: dict = Field(alias="schema")
@@ -88,8 +93,18 @@ def _error_text(response: httpx.Response) -> str:
     return (text or f"HTTP {response.status_code}")[:200]
 
 
-def create_app(upstream: Upstream) -> FastAPI:
+def create_app(engines: dict[Engine, Upstream | ClaudeCode]) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def direct_only(request: Request, call_next):
+        """ほかの Web サイトのページに、LLM（特に Claude の利用枠）を使わせない。
+
+        Host は名前解決の細工を、Origin はページからの直接の送信を見分ける。エージェントは Origin を付けない。
+        """
+        if request.headers.get("host") not in _HOSTS or "origin" in request.headers:
+            return JSONResponse({"detail": "アリーナの中からだけ使えます"}, status_code=403)
+        return await call_next(request)
 
     @app.get("/healthz")
     async def healthz():
@@ -97,11 +112,13 @@ def create_app(upstream: Upstream) -> FastAPI:
 
     @app.get("/status")
     async def status():
-        return await upstream.status()
+        """考える AI ごとの状態。"""
+        states = await asyncio.gather(*(engine.status() for engine in engines.values()))
+        return dict(zip(engines, states, strict=True))
 
     @app.post("/complete")
     async def complete(ask: Completion):
-        return await upstream.complete(ask)
+        return await engines[ask.engine].complete(ask)
 
     return app
 
@@ -117,4 +134,4 @@ def build_upstream() -> Upstream:
 def main() -> None:
     from arena.shared.service import run_services
 
-    run_services("llm_gateway", {"llm_gateway": create_app(build_upstream())})
+    run_services("llm_gateway", {"llm_gateway": create_app({"local": build_upstream(), "claude": build_claude()})})

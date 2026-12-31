@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { applyEvent, initialState, type ArenaState } from './state'
-import type { ArenaEvent, Status, Traffic } from './types'
+import type { ArenaEvent, Engine, Status, Traffic } from './types'
 
 const FLUSH_MS = 60
 const RETRY_MS = 2_000
@@ -13,6 +13,7 @@ export interface StartOptions {
   rounds: number
   seed: number | null
   use_llm: boolean
+  engine: Engine
 }
 
 async function post(path: string, body: unknown = {}): Promise<string> {

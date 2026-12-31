@@ -1,4 +1,4 @@
-"""LM Studio の代わりになる小さなサーバーを立て、LLM を使う経路を最初から最後まで確かめる。"""
+"""LLM の代役を立て、LLM を使う経路を最初から最後まで確かめる。"""
 
 import json
 import threading
@@ -6,20 +6,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from arena.launcher.native import NativeArena
+from arena.launcher.native import NativeArena, busy_ports
 from arena.shared.topology import LLM_PORTS, LOOPBACK
+from tests.e2e.answers import ANSWERS
 from tests.e2e.playing import played
-
-ANSWERS = {
-    "attack_plan": {"reason": "二重の符号化を試す", "actions": [
-        {"scenario": "sqli_search", "encoding": "double_url", "requests": 20, "source": "own_ips", "ip_spread": 2, "client": "browser"},
-    ]},
-    "waf_rule_changes": {"analysis": "検索に SQL 風の入力が通っている", "remove": [], "add": [
-        {"type": "regex", "field": "query", "path_prefix": "/api/search", "transforms": ["url_decode", "lowercase"],
-         "pattern": r"'\s*(or|and|union)\b|'\s*--|;\s*drop\s+table\b|\"\s*or\s*\"", "reason": "引用符の後に演算子が続く"},
-        {"type": "regex", "field": "query", "path_prefix": "/", "transforms": [], "pattern": "(?=x)", "reason": "使えない書き方"},
-    ]},
-}
 
 
 class FakeLMStudio(BaseHTTPRequestHandler):
@@ -58,10 +48,24 @@ def lm_studio():
     server.server_close()
 
 
+def check_llm_match(report: dict) -> None:
+    assert [p["source"] for p in report["attack_plans"]] == ["llm", "llm"]
+    assert [(r["id"], r["source"]) for r in report["rules"]] == [("R1", "llm")]  # 使えない案は採用されない
+    first, second = report["rounds"]
+    assert (first["detection"], second["detection"], second["false_positive"]) == (0.0, 1.0, 0.0)
+
+
 def test_llm_answers_drive_both_sides(lm_studio):
     with NativeArena(), played(rounds=2, use_llm=True) as (report, _):
         assert report["llm"]["ready"] and report["llm"]["model"] == "google/gemma-4-e4b"
-        assert [p["source"] for p in report["attack_plans"]] == ["llm", "llm"]
-        assert [(r["id"], r["source"]) for r in report["rules"]] == [("R1", "llm")]  # 使えない案は採用されない
-        first, second = report["rounds"]
-        assert (first["detection"], second["detection"], second["false_positive"]) == (0.0, 1.0, 0.0)
+        check_llm_match(report)
+
+
+def test_claude_code_answers_drive_both_sides():
+    """Claude Code の部分だけを代役にし、窓口・中継・両エージェント・審判は本物を通す。"""
+    with NativeArena(claude_model="haiku", modules={"claude_bridge": "tests.e2e.stub_claude"}):
+        with played(rounds=2, use_llm=True, engine="claude") as (report, folder):
+            assert (report["llm"]["ready"], report["llm"]["label"], report["llm"]["model"]) == (True, "Claude Code", "haiku")
+            assert "Claude Code / haiku" in (folder / "report.md").read_text(encoding="utf-8")
+            check_llm_match(report)
+    assert busy_ports() == []

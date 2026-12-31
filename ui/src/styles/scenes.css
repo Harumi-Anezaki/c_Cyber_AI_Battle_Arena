@@ -8,17 +8,22 @@
 
 /* ---- 開始の操作 ---- */
 .start-row { display: flex; align-items: stretch; height: 4.4rem; }
-.field, .switch { display: grid; align-content: center; justify-items: start; gap: .15rem; padding: 0 1.5rem; border: solid var(--line); border-width: 1px 0 1px 1px; background: rgba(2, 3, 6, .72); color: var(--ink-2); font-size: var(--small); font-weight: 700; line-height: 1.2; }
+.field, .engine { display: grid; align-content: center; justify-items: start; gap: .15rem; padding: 0 1.5rem; border: solid var(--line); border-width: 1px 0 1px 1px; background: rgba(2, 3, 6, .72); color: var(--ink-2); font-size: var(--small); font-weight: 700; line-height: 1.2; }
 .field input { width: 6.4rem; padding: 0; border: 0; background: none; color: var(--ink); font: 700 1.55rem/1.15 var(--num); font-stretch: 80%; appearance: textfield; }
 .field input::placeholder { color: var(--ink); font-family: var(--num); opacity: 1; }
-.field:focus-within, .switch:focus-within { background: rgba(42, 140, 255, .28); }
+.field:focus-within, .engine:focus-within { background: rgba(42, 140, 255, .28); }
 .field input:focus { outline: none; }
 .field:focus-within { box-shadow: inset 0 -3px var(--ink); }
-.switch { cursor: pointer; }
-.switch input { appearance: none; position: relative; width: 3rem; height: 1.45rem; margin: .1rem 0 0; background: rgba(255, 255, 255, .22); cursor: pointer; transform: skewX(var(--slash)); transition: background .2s; }
-.switch input::after { content: ''; position: absolute; inset: .2rem auto .2rem .2rem; width: 1.15rem; background: var(--ink); transition: translate .2s var(--out); }
-.switch input:checked { background: var(--defense); }
-.switch input:checked::after { translate: 1.45rem 0; }
+.engine { gap: .3rem; }
+.engine-choices { display: flex; gap: .3rem; }
+.engine label { position: relative; isolation: isolate; padding: .42rem 1rem; white-space: nowrap; transition: color .15s; }
+.engine label::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgba(255, 255, 255, .13); transform: skewX(var(--slash)); transition: background .15s; }
+.engine label:hover::before { background: rgba(255, 255, 255, .3); }
+.engine label:has(:checked) { color: var(--on-tone); }
+.engine label:has(:checked)::before { background: var(--ink); }
+.engine label:has(:focus-visible)::before { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* 本物のラジオボタンを、透明にして札の上に重ねる。キーボードと読み上げは、そのまま使える */
+.engine input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .go { position: relative; isolation: isolate; min-width: 17rem; margin-left: 1rem; padding: 0 3rem; border: 0; background: none; color: var(--on-tone); font-size: 2rem; font-weight: 900; line-height: 1; cursor: pointer; }
 .go::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(100deg, var(--attack) 50%, var(--defense) 50%) 50% / 300% 100%, var(--ink); background-blend-mode: normal; opacity: 0; transform: skewX(var(--slash)); }
 .go::after { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--ink); transform: skewX(var(--slash)); transition: transform .2s var(--out); }
@@ -53,6 +58,9 @@
 /* 警告が出る時は、見出しを小さくして 1 画面に収める */
 .result:has(.warning) h1 { margin-bottom: 1.1rem; font-size: 5.2rem; }
 .result:has(.warning) .result-data { margin: 1.4rem 0 1.5rem; }
+/* 開始の操作を、上の表と同じ幅に収める */
+.result .field, .result .engine { padding: 0 1.1rem; }
+.result .go { flex-grow: 1; min-width: 0; padding: 0; }
 .result-links { display: flex; gap: .6rem; margin-top: 1.4rem; }
 
 /* ---- カットイン ----  大きさの単位 --c は、画面の幅と高さの小さいほうの 1% ほど */

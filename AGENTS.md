@@ -4,7 +4,7 @@
 
 ## Project Core
 
-- **種別**：通常アプリ（`standard`）。Python（FastAPI）と React（Vite）。外部の API は使わない。LLM は、同じ PC で動く LM Studio か Ollama だけを使う
+- **種別**：通常アプリ（`standard`）。Python（FastAPI）と React（Vite）。考える AI は、同じ PC で動く LM Studio（既定）か Ollama と、選んだ試合だけで呼ぶ Claude Code の CLI。外部の API を直接は呼ばない
 - **変更の前に読むもの**：仕様は `docs/SPEC.md`、設計の理由と「実装しないもの」は `docs/DECISIONS.md`、変更後の確認は `docs/VERIFY.md`
 
 ### ディレクトリ構成
@@ -23,9 +23,11 @@ arena/
 ├─ attacker/      攻撃役（固定カタログ catalog.py と作戦の選択）
 ├─ defender/      防衛役（ログの分析とルール案）
 ├─ referee/       審判（進行、正常な通信、採点、ルール案の検査、レポート）
-├─ llm_gateway/   PC 内の LLM への中継
+├─ llm_gateway/   考える AI への中継（LM Studio・Ollama と、Claude Code の窓口）
 ├─ ui_proxy/      画面の配信と、審判への中継
 └─ launcher/      Docker なし版の起動、画面なしの試合、.env 作り
+    ├─ claude_bridge.py  Claude Code の窓口。プロセスを起動してよいのは、ここだけ
+    └─ claude_cli.py     Claude Code の探し方と、呼び出し方
 ui/src/           画面（arena/ = 状態と型、stage/ = 3D の戦場、components/ = 文字の部品、styles/ = 見た目）
 scripts/arena.py  起動コマンド
 docker/ docker-compose.yml  Docker 版
@@ -43,7 +45,8 @@ reports/          試合結果（Git に入れない）
 4. **上限**：ラウンド数（既定 10、最大 30）などの上限は `limits.py` で決め、外から超えられないようにする
 5. **`tests/safety/` を弱めない**：失敗したら、テストではなくコードを直す
 6. **秘密情報と個人パス**：キー・トークン・パスワード、PC 固有の絶対パスを、Git で管理するファイルに書かない
-7. **Non-Goals**：`docs/DECISIONS.md` の「実装しないもの」を作らない
+7. **Claude Code**：渡すのは文章だけにする。道具・利用者の設定・MCP サーバーを持たせず、ログインの情報や API キーを扱わない。断られた時に、言い方を変えて試さない
+8. **Non-Goals**：`docs/DECISIONS.md` の「実装しないもの」を作らない
 
 ## Coding & UI Conventions
 

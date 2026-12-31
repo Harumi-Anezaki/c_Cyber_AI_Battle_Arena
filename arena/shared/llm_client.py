@@ -34,8 +34,8 @@ class LLMClient:
     def __init__(self, role: str, transport: httpx.AsyncBaseTransport | None = None):
         self._client = LockedClient(role, "llm_gateway", timeout=LLM_TIMEOUT_SEC + 10, transport=transport)
 
-    async def ask(self, *, system: str, user: str, name: str, schema: dict) -> dict:
-        body = {"system": system, "user": user[:LLM_MAX_PROMPT_CHARS], "schema_name": name, "schema": schema}
+    async def ask(self, *, system: str, user: str, name: str, schema: dict, engine: str = "local") -> dict:
+        body = {"system": system, "user": user[:LLM_MAX_PROMPT_CHARS], "schema_name": name, "schema": schema, "engine": engine}
         try:
             response = await self._client.request("POST", "/complete", json=body)
         except httpx.HTTPError as exc:

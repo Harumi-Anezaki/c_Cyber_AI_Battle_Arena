@@ -45,12 +45,14 @@ class FakeLinks:
         self.decide, self.proposals, self.attacks = decide, list(proposals), attacks
         self.installed: list[RuleSet] = []
         self.asked: list[AnalyzeRequest] = []
+        self.planned: list[PlanRequest] = []
         self.records_made: list[TrafficRecord] = []
         self.round = 0
         self.drop_records = 0
 
-    async def llm_status(self) -> dict:
-        return {"ready": False, "label": "LM Studio", "model": "m", "detail": "テスト"}
+    async def engines(self) -> dict:
+        return {"local": {"ready": False, "label": "LM Studio", "model": "m", "detail": "テスト"},
+                "claude": {"ready": True, "label": "Claude Code", "model": "sonnet", "detail": ""}}
 
     async def start_match(self) -> None:
         self.installed.append(RuleSet())
@@ -68,6 +70,7 @@ class FakeLinks:
         self.records_made.append(record)
 
     async def plan(self, ask: PlanRequest) -> PlanResult:
+        self.planned.append(ask)
         action = {"scenario": "sqli_search", "requests": self.attacks}
         return PlanResult(plan={"actions": [action], "reason": "テスト"}, source="fallback")
 

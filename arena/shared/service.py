@@ -38,8 +38,11 @@ async def _serve_all(servers: list[_Server]) -> None:
     await asyncio.gather(*(server.serve() for server in servers))
 
 
-def run_services(role: str, apps: dict[str, Any], writable: Path | None = None) -> None:
-    """apps（ポート名 → ASGI アプリ）を 1 つのプロセスで動かす。"""
+def run_services(role: str, apps: dict[str, Any], writable: Path | None = None, runnable: Path | None = None) -> None:
+    """apps（ポート名 → ASGI アプリ）を 1 つのプロセスで動かす。
+
+    writable は書き込んでよいフォルダ、runnable は起動してよい実行ファイル。どちらも、指定しなければ何もできない。
+    """
     mode = current_mode()
     host = LOOPBACK if mode is Mode.NATIVE else "0.0.0.0"
     servers = [
@@ -64,5 +67,5 @@ def run_services(role: str, apps: dict[str, Any], writable: Path | None = None) 
     # Windows ではループの作成時に自分自身への接続が起きるため、監視はその後で有効にする。
     with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
         runner.get_loop()
-        process_guard.arm(role, mode, writable)
+        process_guard.arm(role, mode, writable, runnable)
         runner.run(_serve_all(servers))

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
+import { engineName } from '../arena/format'
 import type { ArenaState } from '../arena/state'
 import { attackPlan, defensePlan, event, overblock, play, rule, score, started, traffic } from '../arena/testData'
 import type { Llm, MatchResult, Status } from '../arena/types'
@@ -12,7 +13,7 @@ import { Momentum } from './Momentum'
 import { RoundTable } from './Records'
 import { Result } from './Result'
 import { RulesPanel } from './RulesPanel'
-import { StartForm } from './StartForm'
+import { StartForm, type Options } from './StartForm'
 import { Rates } from './StatusBar'
 
 /** 画面に出る文字だけを比べる。数と単位の間の、改行させない空白は、ふつうの空白とみなす。 */
@@ -87,13 +88,29 @@ test('勝利と呼ぶのは、最後まで戦った試合だけ', () => {
   expect(finish({ status: 'stopped' }, 0, 0, 0)).toContain('勝敗なし')
 })
 
-test('LLM が使えない時は、理由と代替ロジックを示す', () => {
-  const form = (llm: Llm, useLlm = true) => {
+const LOCAL: Llm = { provider: 'lmstudio', ready: true, label: 'LM Studio', model: 'google/m', detail: '' }
+const CLAUDE: Llm = { provider: 'claude', ready: true, label: 'Claude Code', model: 'sonnet', detail: '' }
+const NOT_READY: Llm = { ready: false, detail: '接続できません' }
+
+test('選んだ考える AI と、使えない時の理由と代替ロジックを示す', () => {
+  const form = (engine: Options['engine'], engines: Partial<Status['engines']> = {}, rounds = '') => {
     const limits = { default_rounds: 10, max_rounds: 30, attacks_per_round: 60, benign_per_round: 40, llm_timeout: 120 }
-    const status: Status = { running: false, llm, limits }
-    return text(<StartForm status={status} pending={false} label="試合開始" options={{ rounds: '', seed: '', useLlm }} onChange={() => {}} onStart={() => {}} />)
+    const status: Status = { running: false, engines: { local: LOCAL, claude: CLAUDE, ...engines }, limits }
+    return text(<StartForm status={status} pending={false} label="試合開始" options={{ rounds, seed: '', engine }} onChange={() => {}} onStart={() => {}} />)
   }
-  expect(form({ ready: false, detail: '接続できません' })).toContain('接続できません。代替ロジックで動きます')
-  expect(form({ ready: true, label: 'LM Studio', model: 'm', detail: '' })).toContain('LM Studio（m）')
-  expect(form({ ready: true, label: 'LM Studio', model: 'm', detail: '' }, false)).toContain('LLMを使わず')
+  expect(form('local')).toContain('LM Studio（google/m）が戦います')
+  expect(form('local')).not.toContain('Anthropic')
+  expect(form('local', { local: NOT_READY })).toContain('接続できません。代替ロジックで動きます')
+  expect(form('off')).toContain('LLMを使わず')
+  // PC の外へ送ることと、利用枠を使う回数を、始める前に知らせる
+  expect(form('claude')).toContain('Claude Code（sonnet）が戦います。この試合で最大19回の質問を Anthropic に送り、Claude の利用枠を使います')
+  expect(form('claude', {}, '3')).toContain('最大5回')
+  expect(form('claude', { claude: NOT_READY })).toContain('接続できません。代替ロジックで動きます')
+})
+
+test('対戦の画面に、戦っているモデルの名前を出す', () => {
+  expect(engineName(LOCAL)).toBe('m')
+  expect(engineName(CLAUDE)).toBe('Claude Sonnet')
+  expect(engineName({ ...CLAUDE, model: 'claude-haiku-5-5' })).toBe('claude-haiku-5-5')
+  expect(engineName(NOT_READY)).toBe('代替ロジック')
 })

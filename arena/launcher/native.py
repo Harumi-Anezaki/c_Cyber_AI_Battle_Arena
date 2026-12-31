@@ -5,15 +5,18 @@
 
 import asyncio
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import httpx
 
-from arena.shared.auth import KEY_NAMES, KEYS_BY_ROLE, new_key
+from arena.launcher import claude_cli
+from arena.shared.auth import CLAUDE_KEY, KEY_NAMES, KEYS_BY_ROLE, new_key
 from arena.shared.locked_client import LockedClient
 from arena.shared.service import PARENT_PIPE_ENV
 from arena.shared.topology import LOOPBACK, PORTS, Mode
@@ -23,20 +26,33 @@ START_TIMEOUT_SEC = 90  # メモリ不足などで PC が重いと、起動だ�
 STOP_TIMEOUT_SEC = 6
 # 起動の確認に使うポート。WAF は管理用のポートで、標的まで通るかも確かめる
 HEALTH = {"target": "target", "waf": "waf_admin", "llm_gateway": "llm_gateway", "attacker": "attacker",
-          "defender": "defender", "referee": "referee", "ui_proxy": "ui"}
+          "defender": "defender", "referee": "referee", "ui_proxy": "ui", "claude_bridge": "claude_bridge"}
+_MODULES = {role: f"arena.{role}" for role in HEALTH} | {"claude_bridge": "arena.launcher.claude_bridge"}
 # 子プロセスに引き継ぐ環境変数。ほかのアプリの APIキーなどは渡さない
 _INHERIT = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "HOME", "LANG", "LC_ALL")
+# Claude Code が、保存済みのログインを見つけるのに要るもの。窓口のプロセスにだけ渡す
+_INHERIT_CLAUDE = ("USERPROFILE", "APPDATA", "LOCALAPPDATA", "USER", "LOGNAME", "CLAUDE_CONFIG_DIR")
 
 
 class LaunchError(RuntimeError):
     """起動できなかった。"""
 
 
+def _base_env(names: tuple[str, ...]) -> dict[str, str]:
+    env = {name: os.environ[name] for name in names if name in os.environ}
+    return env | {"ARENA_MODE": Mode.NATIVE.value, PARENT_PIPE_ENV: "1", "PYTHONUTF8": "1"}
+
+
 def child_env(role: str, keys: dict[str, str], extra: dict[str, str]) -> dict[str, str]:
-    env = {name: os.environ[name] for name in _INHERIT if name in os.environ}
-    env |= {"ARENA_MODE": Mode.NATIVE.value, PARENT_PIPE_ENV: "1", "PYTHONUTF8": "1"}
-    env |= {name: keys[name] for name in KEYS_BY_ROLE[role]}
+    env = _base_env(_INHERIT) | {name: keys[name] for name in KEYS_BY_ROLE[role]}
     return env | (extra if role == "llm_gateway" else {})
+
+
+def bridge_env(key: str, model: str, program: Path | None, workdir: str) -> dict[str, str]:
+    """Claude Code の窓口に渡す環境変数。ほかのサービスの鍵は渡さない。"""
+    return _base_env(_INHERIT + _INHERIT_CLAUDE) | {
+        CLAUDE_KEY: key, "CLAUDE_MODEL": model, "CLAUDE_PATH": str(program or ""), "CLAUDE_WORKDIR": workdir,
+    }
 
 
 def busy_ports() -> list[int]:
@@ -57,21 +73,31 @@ def busy_ports() -> list[int]:
 class NativeArena:
     """with 文で使う。抜ける時に、自分が起動したプロセスだけを止める。"""
 
-    def __init__(self, provider: str = "", model: str = "", modules: dict[str, str] | None = None):
+    def __init__(self, provider: str = "", model: str = "", claude_model: str = "", modules: dict[str, str] | None = None):
         self._llm = {k: v for k, v in {"LLM_PROVIDER": provider, "LLM_MODEL": model}.items() if v}
-        self._modules = {role: f"arena.{role}" for role in HEALTH} | (modules or {})
+        self._claude_model = claude_model or claude_cli.DEFAULT_MODEL
+        self._claude = claude_cli.find()
+        self._modules = _MODULES | (modules or {})
+        if self._claude is None and "claude_bridge" not in (modules or {}):
+            del self._modules["claude_bridge"]
+        self._workdir = ""  # Claude Code を動かす、空のフォルダ
         self.processes: dict[str, subprocess.Popen] = {}
 
     def __enter__(self) -> "NativeArena":
         if ports := busy_ports():
             raise LaunchError(f"ポート {'、'.join(map(str, ports))} が使われています。前の試合が残っていないか確認してください")
-        keys = {name: new_key() for name in KEY_NAMES}
+        keys, bridge_key = {name: new_key() for name in KEY_NAMES}, new_key()
+        extra = {**self._llm, "CLAUDE_MODEL": self._claude_model}
+        if "claude_bridge" in self._modules:
+            extra[CLAUDE_KEY] = bridge_key
+        self._workdir = tempfile.mkdtemp(prefix="arena-claude-")
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)  # Ctrl+C は起動元だけで受け取る
         try:
             for role, module in self._modules.items():
+                env = (bridge_env(bridge_key, self._claude_model, self._claude, self._workdir) if role == "claude_bridge"
+                       else child_env(role, keys, extra))
                 self.processes[role] = subprocess.Popen(
-                    [sys.executable, "-m", module], cwd=ROOT, env=child_env(role, keys, self._llm),
-                    stdin=subprocess.PIPE, creationflags=flags,
+                    [sys.executable, "-m", module], cwd=ROOT, env=env, stdin=subprocess.PIPE, creationflags=flags,
                 )
             asyncio.run(self._wait_until_ready())
         except BaseException:
@@ -83,7 +109,7 @@ class NativeArena:
         self.stop()
 
     async def _wait_until_ready(self) -> None:
-        waiting = dict(HEALTH)
+        waiting = {role: HEALTH[role] for role in self.processes}
         deadline = time.monotonic() + START_TIMEOUT_SEC
 
         async def ready(name: str) -> bool:
@@ -115,3 +141,5 @@ class NativeArena:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+        if self._workdir:
+            shutil.rmtree(self._workdir, ignore_errors=True)

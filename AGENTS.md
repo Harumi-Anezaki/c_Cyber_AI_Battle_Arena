@@ -30,6 +30,8 @@ ui/src/           画面（arena/ = 状態と型、stage/ = 3D の戦場、compo
 scripts/arena.py  起動コマンド
 docker/ docker-compose.yml  Docker 版
 tests/            unit（部品）、safety（安全制約）、e2e（実際に起動して確認）
+docs/demo/        README 用デモの録画シナリオ
+docs/images/      README に載せるデモ GIF
 reports/          試合結果（Git に入れない）
 ```
 

@@ -4,6 +4,12 @@
 
 A defensive-security learning app in which two AI agents, an attacker and a defender, fight over a mock website that runs entirely on your own PC. On a 3D spectator screen, you watch in real time how many attacks are caught and how many legitimate users get blocked by mistake.
 
+<!-- readme-demo:demo:start -->
+
+![Demo: the attacker and defender AI fight on the 3D arena until the result appears](docs/images/demo.gif)
+
+<!-- readme-demo:demo:end -->
+
 ## Features
 
 - **Attacker**: a local LLM picks the next move from 8 predefined diagnostic scenarios

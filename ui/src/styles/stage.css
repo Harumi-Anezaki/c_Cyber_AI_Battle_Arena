@@ -1,0 +1,32 @@
+.arena { position: fixed; inset: 0; overflow: hidden; }
+/* 3D が使えない PC では、この色だけが見える */
+.stage { background: radial-gradient(60% 70% at 0 40%, #3a1105, transparent), radial-gradient(60% 70% at 100% 40%, #05234d, transparent); }
+.stage, .stage canvas, .stage-labels, .shade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shade, .stage-labels { pointer-events: none; }
+
+/* 文字が載る所だけを暗くする。戦場の中央は暗くしない */
+.shade { transition: opacity .6s; }
+[data-mode='match'] .shade {
+  background:
+    linear-gradient(90deg, rgba(2, 3, 6, .9), rgba(2, 3, 6, .72) 17rem, transparent 31rem),
+    linear-gradient(270deg, rgba(2, 3, 6, .9), rgba(2, 3, 6, .72) 17rem, transparent 31rem),
+    linear-gradient(0deg, rgba(2, 3, 6, .92), rgba(2, 3, 6, .6) 7rem, transparent 14rem),
+    linear-gradient(180deg, rgba(2, 3, 6, .8), transparent 13rem);
+}
+[data-mode='title'] .shade { background: linear-gradient(0deg, rgba(2, 3, 6, .94), rgba(2, 3, 6, .72) 15rem, transparent 30rem); }
+[data-mode='result'] .shade { background: linear-gradient(90deg, rgba(2, 3, 6, .94), rgba(2, 3, 6, .82) 42rem, transparent 66rem); }
+
+/* 塔の段の名前と、盾の番号 */
+.stage-labels { transition: opacity .4s; }
+.stage-labels:not([data-mode='match']) { opacity: 0; }
+.stage-labels > div { position: absolute; left: 0; top: 0; opacity: 0; white-space: nowrap; will-change: transform; }
+.level { display: flex; align-items: center; gap: .5rem; height: 0; font-size: 1rem; font-weight: 800; text-shadow: 0 0 .6rem #000, 0 0 .2rem #000; }
+.level::before { content: ''; width: 1rem; height: 2px; background: var(--ink-2); }
+.level span { padding: .1rem .45rem; background: var(--attack); color: var(--on-tone); font-size: .9rem; line-height: 1.35; text-shadow: none; }
+.level.is-hit::before { background: var(--attack); }
+.plate { color: #a9d4ff; font: italic 800 1.05rem/1 var(--num); font-stretch: 75%; text-shadow: 0 0 .5rem #001a3d, 0 0 .2rem #000; }
+.stage-labels .plate { margin: -.6rem 0 0 -.6rem; } /* 札の中心を、盾の上端に合わせる */
+
+.notice { position: absolute; left: 50%; bottom: 11.5rem; z-index: 30; padding: .7rem 1.6rem; background: var(--ink); color: var(--on-tone); font-weight: 700; transform: translateX(-50%); }
+.notice.is-error { background: var(--warn); }
+[data-mode='title'] .notice { bottom: 21rem; }

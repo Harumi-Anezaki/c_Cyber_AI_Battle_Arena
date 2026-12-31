@@ -1,0 +1,127 @@
+# サイバー攻防アリーナ（Docker 版）
+#
+# 準備: python scripts/arena.py init   （.env に、サービスどうしの鍵を作る）
+# 起動: docker compose up --build      （画面は http://127.0.0.1:8700）
+#
+# 外へつながるネットワークを持つのは、ui（画面の公開）と llm-gateway（PC 内の LLM）だけ。
+# 構造が崩れていないことは tests/safety/test_compose.py で確かめている。
+
+name: cyber-ai-battle-arena
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs: ["/tmp:size=16m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 128
+  mem_limit: 256m
+  restart: "no"
+
+services:
+  # 模擬サイト。WAF からしか届かない
+  target:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: target } }
+    user: "10001:10001"
+    environment:
+      ARENA_MODE: docker
+      TARGET_TOKEN: "${TARGET_TOKEN:?python scripts/arena.py init を実行してください}"
+    networks: [target-net]
+    healthcheck: &health
+      test: ["CMD", "python", "-m", "arena.shared.healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # 標的への唯一の入口
+  waf:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: waf } }
+    user: "10002:10002"
+    environment:
+      ARENA_MODE: docker
+      ATTACK_TOKEN: "${ATTACK_TOKEN:?}"
+      BENIGN_TOKEN: "${BENIGN_TOKEN:?}"
+      WAF_ADMIN_TOKEN: "${WAF_ADMIN_TOKEN:?}"
+      TARGET_TOKEN: "${TARGET_TOKEN:?}"
+    networks: [attack-net, target-net]
+    healthcheck: *health
+    depends_on:
+      target: { condition: service_healthy }
+
+  attacker:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: attacker } }
+    user: "10003:10003"
+    environment:
+      ARENA_MODE: docker
+      ATTACK_TOKEN: "${ATTACK_TOKEN:?}"
+      ATTACKER_API_TOKEN: "${ATTACKER_API_TOKEN:?}"
+    networks: [attack-net]
+    healthcheck: *health
+
+  # WAF・標的とは別のネットワークに置く。持つ鍵は、自分の受付のものだけ
+  defender:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: defender } }
+    user: "10004:10004"
+    environment:
+      ARENA_MODE: docker
+      DEFENDER_API_TOKEN: "${DEFENDER_API_TOKEN:?}"
+    networks: [defense-net]
+    healthcheck: *health
+
+  # 進行と採点。書き込めるのは reports/ だけ
+  referee:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: referee } }
+    user: "${ARENA_UID:-10005}:${ARENA_GID:-10005}"
+    environment:
+      ARENA_MODE: docker
+      BENIGN_TOKEN: "${BENIGN_TOKEN:?}"
+      WAF_ADMIN_TOKEN: "${WAF_ADMIN_TOKEN:?}"
+      ATTACKER_API_TOKEN: "${ATTACKER_API_TOKEN:?}"
+      DEFENDER_API_TOKEN: "${DEFENDER_API_TOKEN:?}"
+      UI_API_TOKEN: "${UI_API_TOKEN:?}"
+    volumes: ["./reports:/app/reports"]
+    networks: [control-net, attack-net, defense-net]
+    healthcheck: *health
+    depends_on:
+      waf: { condition: service_healthy }
+      attacker: { condition: service_healthy }
+      defender: { condition: service_healthy }
+      llm-gateway: { condition: service_healthy }
+
+  # PC 内の LLM への中継。送信先はコードで固定されている
+  llm-gateway:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/python.Dockerfile, args: { SERVICE: llm_gateway } }
+    user: "10006:10006"
+    environment:
+      ARENA_MODE: docker
+      LLM_PROVIDER: "${LLM_PROVIDER:-lmstudio}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [attack-net, defense-net, llm-egress]
+    healthcheck: *health
+
+  ui:
+    <<: *hardened
+    build: { context: ., dockerfile: docker/ui.Dockerfile }
+    user: "10007:10007"
+    environment:
+      ARENA_MODE: docker
+      UI_API_TOKEN: "${UI_API_TOKEN:?}"
+    ports: ["127.0.0.1:8700:8700"]
+    networks: [edge, control-net]
+    healthcheck: *health
+    depends_on:
+      referee: { condition: service_healthy }
+
+networks:
+  target-net: { internal: true }
+  attack-net: { internal: true }
+  defense-net: { internal: true }
+  control-net: { internal: true }
+  edge: {}
+  llm-egress: {}

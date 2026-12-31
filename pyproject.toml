@@ -1,0 +1,10 @@
+[project]
+name = "cyber-ai-battle-arena"
+version = "0.1.0"
+description = "Local-only arena where an attack agent and a defense agent face off over a mock site"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

@@ -1,0 +1,121 @@
+/* ---- 得点板 ---- */
+.board { position: absolute; inset: 0 0 auto; display: grid; grid-template: 6.3rem 1.15rem / minmax(0, 1fr) 15rem minmax(0, 1fr); }
+.team { position: relative; display: flex; align-items: center; gap: 1.3rem; animation: drop .7s var(--out) both; }
+.team.is-attack { padding-left: 11.6rem; }
+.team.is-defense { flex-direction: row-reverse; padding-right: 11.6rem; text-align: right; }
+.emblem { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 10.6rem; height: 7.45rem; padding-right: 1.2rem; background: var(--tone); color: var(--on-tone); font: 400 5.6rem/1 var(--kanji); clip-path: polygon(0 0, 100% 0, calc(100% - 1.584rem) 100%, 0 100%); }
+.is-defense > .emblem { left: auto; right: 0; padding: 0 0 0 1.2rem; clip-path: polygon(0 0, 100% 0, 100% 100%, 1.584rem 100%); }
+.who { min-width: 0; }
+.who strong { display: block; font-size: 1.75rem; font-weight: 900; line-height: 1.15; }
+.who small { display: block; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.score { display: flex; flex-direction: column; align-items: center; min-width: 9rem; margin-left: auto; line-height: 1; }
+.is-defense > .score { margin: 0 auto 0 0; }
+.score b { font: italic 900 5rem/.84 var(--num); font-stretch: 62%; font-variant-numeric: tabular-nums; }
+.score small { min-height: 1.1em; margin-top: .45rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.team.is-busy .emblem { animation: breathe 1.1s ease-in-out infinite alternate; }
+
+.round-plate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; }
+.round-plate p { display: flex; align-items: baseline; font: italic 900 1.2rem/1 var(--num); font-stretch: 70%; }
+.round-plate p small { margin-right: .5rem; font-size: 1.4rem; }
+.round-plate p b { font-size: 4.2rem; font-weight: 900; line-height: .8; }
+.round-plate p i { margin-left: .15rem; color: var(--ink-2); font-size: 1.5rem; }
+.phase { font-weight: 800; font-size: 1.02rem; line-height: 1.2; animation: rise .35s var(--out); }
+
+/* 形勢の帯。--share は防衛側の割合 */
+.gauge { --edge: calc((1 - var(--share)) * 100%); position: relative; grid-column: 1 / -1; margin: 0 9.35rem; background: var(--attack); clip-path: polygon(.245rem 0, calc(100% - .245rem) 0, 100% 100%, 0 100%); }
+.gauge i { position: absolute; inset: 0; transition: clip-path .28s var(--out), left .28s var(--out); }
+.gauge-fill, .gauge-ghost { clip-path: polygon(calc(var(--edge) + .245rem) 0, 100% 0, 100% 100%, var(--edge) 100%); }
+.gauge-fill { background: var(--defense); }
+.gauge .gauge-ghost { background: var(--ink); transition: clip-path 1s .25s var(--out); }
+.gauge .gauge-edge { left: var(--edge); right: auto; width: .32rem; margin-left: -.05rem; background: #fff; transform: skewX(var(--slash)); box-shadow: 0 0 1.2rem .3rem rgba(255, 255, 255, .75); }
+
+/* ---- 左右のパネル ---- */
+.side { position: absolute; top: 9.6rem; bottom: 10.4rem; display: flex; flex-direction: column; gap: 1.1rem; width: 23.4rem; }
+.side.is-attack { left: 1.9rem; animation: from-left .7s .1s var(--out) both; }
+.side.is-defense { right: 1.9rem; animation: from-right .7s .1s var(--out) both; }
+.head { display: flex; align-items: center; gap: .9rem; }
+.head h2 { position: relative; isolation: isolate; padding: .38rem 1.3rem .42rem; color: var(--on-tone); font-size: 1.25rem; font-weight: 900; line-height: 1.2; }
+.head h2::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tone); transform: skewX(var(--slash)); }
+.head-note { color: var(--ink-2); font-size: var(--small); font-weight: 600; }
+
+.brief { display: grid; gap: .85rem; animation: rise .45s var(--out); }
+.brief-text { display: -webkit-box; overflow: hidden; font-size: max(13px, 1.05rem); font-weight: 600; line-height: 1.65; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+.brief-note, .brief-changes { color: var(--ink-2); font-size: var(--small); }
+.brief-changes { display: flex; gap: 1.2rem; }
+.brief.is-warn .brief-text { padding: .9rem 1.1rem; background: var(--warn); color: var(--on-tone); font-weight: 700; }
+
+.actions { display: grid; gap: .35rem; }
+.actions li { display: grid; grid-template-columns: 5.6rem 1fr; align-items: center; padding: .5rem .9rem .55rem 0; background: linear-gradient(90deg, rgba(255, 77, 26, .42), rgba(255, 77, 26, .06)); clip-path: polygon(0 0, 100% 0, calc(100% - .7rem) 100%, 0 100%); animation: from-left .5s calc(var(--i) * 90ms + .1s) var(--out) both; }
+.actions b { padding-left: .8rem; font: italic 900 2.5rem/1 var(--num); font-stretch: 62%; }
+.actions b small { margin-left: .2rem; font: 800 .95rem/1 var(--jp); }
+.actions strong { display: block; font-size: max(13px, 1.05rem); line-height: 1.35; }
+.actions p small { display: block; color: var(--ink-2); line-height: 1.4; }
+
+.feed { flex: 1; min-height: 0; margin-left: -.5rem; padding-left: .5rem; overflow: hidden; mask-image: linear-gradient(180deg, #000 60%, transparent); }
+.feed li { display: grid; grid-template-columns: 5.4rem 1fr; column-gap: .7rem; align-items: center; padding: .3rem 0; animation: from-left .3s var(--out); }
+.feed .tag { justify-self: start; grid-row: span 2; }
+.feed-path { color: var(--ink-2); font: 600 var(--small)/1.3 var(--code); }
+.feed code { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+
+.rules { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rules h3 { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: .45rem; border-bottom: 2px solid var(--defense); font-size: 1.05rem; font-weight: 800; }
+.rules h3 small { color: var(--ink-2); font-weight: 600; }
+/* 入りきらない行は隣の列に送られ、枠の外に隠れる。途中で切れた行を見せない */
+.rules ul { display: flex; flex-flow: column wrap; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.rules li { position: relative; width: 100%; display: grid; grid-template-columns: 3rem 1fr auto; gap: .1rem .8rem; align-items: center; padding: .62rem 0; border-bottom: 1px solid var(--line); }
+.rules li.is-new { animation: arrive 1.8s var(--out); }
+.rule-id { color: #8fc4ff; font: italic 900 1.55rem/1 var(--num); font-stretch: 65%; }
+.rule-text { display: -webkit-box; overflow: hidden; font-size: var(--small); line-height: 1.5; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rule-hits { display: grid; justify-items: end; line-height: 1; }
+.rule-hits b { font: italic 900 2rem/.9 var(--num); font-stretch: 62%; font-variant-numeric: tabular-nums; }
+.rule-hits small { margin-top: .25rem; color: var(--ink-2); }
+.rules li .tag { grid-column: 2 / -1; justify-self: start; margin-top: .3rem; }
+.rules-more { flex: none; padding-top: .5rem; color: var(--ink-2); font-size: var(--small); }
+
+/* 考えている間。待ち時間が長いので、いちばん大きく見せる */
+.thinking { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .5rem .8rem; animation: rise .5s .25s var(--out) both; }
+.thinking-text { font-size: 1.5rem; font-weight: 900; line-height: 1.3; }
+.thinking-time { font-weight: 700; line-height: 1; }
+.thinking-time b { margin-right: .2rem; font: italic 900 3.6rem/.8 var(--num); font-stretch: 62%; font-variant-numeric: tabular-nums; }
+.thinking-bar { grid-column: 1 / -1; height: .8rem; background: rgba(255, 255, 255, .1); transform: skewX(var(--slash)); }
+.thinking-bar i { display: block; height: 100%; min-width: 1.2rem; background: repeating-linear-gradient(100deg, var(--tone) 0 .8rem, color-mix(in srgb, var(--tone) 55%, #000) .8rem 1.6rem) 0 0 / 1.625rem 100%; transition: width .3s linear; animation: march .7s linear infinite; }
+.thinking small { grid-column: 1 / -1; color: var(--ink-2); }
+
+/* ---- 下段 ---- */
+.status { position: absolute; inset: auto 1.9rem 1.5rem; display: grid; grid-template-columns: 23.4rem 23.4rem 1fr auto; gap: 2.4rem; align-items: end; animation: from-below .7s .15s var(--out) both; }
+.rate-head { display: flex; align-items: flex-end; justify-content: space-between; }
+.rate-head span { font-size: 1.2rem; font-weight: 800; }
+.rate-head b { font: italic 900 4.1rem/.82 var(--num); font-stretch: 62%; font-variant-numeric: tabular-nums; }
+.rate-head b small { margin-left: .15rem; font-size: 1.7rem; }
+.rate-track { position: relative; height: .72rem; margin: .65rem 0 .5rem; overflow: hidden; background: rgba(255, 255, 255, .14); transform: skewX(var(--slash)); }
+.rate-track i { position: absolute; inset: 0 auto 0 0; }
+.rate-fill { background: var(--tone); transition: width .25s var(--out); }
+.rate-track .rate-zone { right: 0; background: repeating-linear-gradient(100deg, rgba(255, 210, 31, .5) 0 .3rem, transparent .3rem .65rem); border-left: 2px solid var(--warn); }
+.rate-foot { display: flex; justify-content: space-between; color: var(--ink-2); font-size: var(--small); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.rate.is-over .rate-head { color: var(--warn); }
+
+.momentum figcaption { display: flex; gap: 1.6rem; margin-bottom: .55rem; font-weight: 800; line-height: 1.2; }
+.legend { display: flex; align-items: center; color: var(--ink-2); font-size: var(--small); font-weight: 600; }
+.legend .key:not(:first-child) { margin-left: 1rem; }
+.momentum ol { display: grid; gap: .45rem; }
+.momentum li { position: relative; outline-offset: 2px; }
+.column { position: relative; display: flex; flex-direction: column; gap: 2px; height: 4.3rem; transform: skewX(-8deg); }
+.column.is-empty { background: rgba(255, 255, 255, .08); }
+.column i { flex: 0 0 0; background: var(--tone); }
+.column em { position: absolute; top: .35rem; left: 50%; padding: .05rem .3rem; background: var(--warn); color: var(--on-tone); font: 800 var(--small)/1.3 var(--jp); transform: translateX(-50%) skewX(8deg); }
+.column-name { display: block; margin-top: .3rem; color: var(--ink-2); font: 600 var(--small)/1 var(--num); text-align: center; }
+.tooltip { position: absolute; left: 50%; bottom: calc(100% + .5rem); z-index: 5; display: none; width: max-content; padding: .7rem 1rem; background: var(--ink); color: var(--on-tone); font-size: var(--small); font-weight: 600; line-height: 1.6; transform: translateX(-50%); pointer-events: none; }
+.tooltip > * { display: block; }
+.momentum li:hover .tooltip, .momentum li:focus-visible .tooltip { display: block; }
+.status .momentum li:nth-child(n + 8):nth-last-child(-n + 2) .tooltip { left: auto; right: 0; transform: none; }
+
+.tools { display: grid; gap: .4rem; }
+
+@keyframes drop { from { opacity: 0; transform: translateY(-100%); } }
+@keyframes rise { from { opacity: 0; transform: translateY(.8rem); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-3rem); } }
+@keyframes from-right { from { opacity: 0; transform: translateX(3rem); } }
+@keyframes from-below { from { opacity: 0; transform: translateY(3rem); } }
+@keyframes arrive { from { background: var(--defense); } 45% { background: rgba(42, 140, 255, .55); } to { background: transparent; } }
+@keyframes breathe { to { background: var(--hot); } }
+@keyframes march { to { background-position: 1.625rem 0; } }
